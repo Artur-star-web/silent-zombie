@@ -1,0 +1,919 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no, viewport-fit=cover">
+<title>ТИШИНА — Phaser v16</title>
+<style>
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  body {
+    margin: 0;
+    background: #050508;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    min-height: 100vh;
+    font-family: 'Courier New', monospace;
+    color: #fff;
+    user-select: none;
+    overflow: hidden;
+  }
+  #hud {
+    display: flex;
+    gap: 14px;
+    font-size: 12px;
+    margin-bottom: 6px;
+    letter-spacing: 1px;
+    flex-wrap: wrap;
+    justify-content: center;
+  }
+  #hud span { color: #ff6b6b; font-weight: bold; }
+  #game-container {
+    border-radius: 8px;
+    overflow: hidden;
+    box-shadow: 0 0 60px rgba(255, 107, 107, 0.15);
+    max-width: 95vw;
+    max-height: 66vh;
+  }
+  #game-container canvas {
+    display: block;
+    image-rendering: pixelated;
+  }
+  #overlay {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    background: rgba(5, 5, 8, 0.96);
+    z-index: 10;
+    text-align: center;
+    padding: 20px;
+  }
+  #overlay h1 {
+    font-size: 34px;
+    margin: 0 0 8px;
+    color: #ff6b6b;
+    text-shadow: 0 0 30px #ff0000;
+    letter-spacing: 6px;
+  }
+  #overlay p { color: #888; margin: 5px 0; font-size: 13px; }
+  #overlay button {
+    margin: 5px;
+    padding: 11px 30px;
+    font-size: 15px;
+    font-weight: bold;
+    border: none;
+    border-radius: 4px;
+    background: #ff6b6b;
+    color: #fff;
+    cursor: pointer;
+    box-shadow: 0 0 20px rgba(255, 0, 0, 0.5);
+  }
+  .hidden { display: none !important; }
+  #micStatus {
+    position: absolute;
+    top: 10px;
+    left: 10px;
+    font-size: 11px;
+    padding: 3px 8px;
+    border-radius: 4px;
+    background: rgba(255,255,255,0.05);
+    border: 1px solid rgba(255,255,255,0.2);
+    z-index: 20;
+  }
+  #micStatus.on { border-color: #69db7c; color: #69db7c; }
+  #micStatus.off { border-color: #ff6b6b; color: #ff6b6b; }
+  #noiseBar {
+    position: absolute;
+    bottom: 10px;
+    left: 50%;
+    transform: translateX(-50%);
+    width: 260px;
+    height: 8px;
+    background: rgba(255,255,255,0.08);
+    border-radius: 4px;
+    overflow: hidden;
+    z-index: 15;
+  }
+  #noiseFill {
+    height: 100%;
+    width: 0%;
+    background: linear-gradient(90deg, #69db7c, #ffd93d, #ff6b6b);
+    transition: width 0.05s;
+  }
+  #noiseLabel {
+    position: absolute;
+    bottom: 22px;
+    left: 50%;
+    transform: translateX(-50%);
+    font-size: 10px;
+    color: #aaa;
+    z-index: 15;
+  }
+  #errorBox {
+    position: absolute;
+    bottom: 50px;
+    left: 50%;
+    transform: translateX(-50%);
+    background: rgba(255, 0, 0, 0.9);
+    color: #fff;
+    padding: 8px 16px;
+    border-radius: 4px;
+    font-size: 11px;
+    z-index: 30;
+    max-width: 90vw;
+    display: none;
+  }
+  #debugBtn {
+    position: absolute;
+    top: 10px;
+    right: 10px;
+    font-size: 11px;
+    padding: 4px 10px;
+    border-radius: 4px;
+    background: rgba(255,255,255,0.1);
+    border: 1px solid rgba(255,255,255,0.3);
+    color: #fff;
+    cursor: pointer;
+    z-index: 20;
+  }
+  #audioBtn {
+    position: absolute;
+    top: 10px;
+    right: 60px;
+    font-size: 11px;
+    padding: 4px 10px;
+    border-radius: 4px;
+    background: rgba(255,255,255,0.1);
+    border: 1px solid rgba(255,255,255,0.3);
+    color: #fff;
+    cursor: pointer;
+    z-index: 20;
+  }
+</style>
+</head>
+<body>
+
+<div id="micStatus" class="off">🎤 Микрофон выкл</div>
+<button id="debugBtn">Debug: OFF</button>
+<button id="audioBtn">🔊 Звук: вкл</button>
+
+<div id="hud">
+  <div>Уровень: <span id="level">1</span></div>
+  <div>Прогресс: <span id="progress">0%</span></div>
+  <div>Фонарик: <span id="battery">100%</span></div>
+  <div>Шум: <span id="noise">0</span></div>
+  <div>Зомби: <span id="zcount">15</span></div>
+</div>
+
+<div id="game-container"></div>
+
+<div id="noiseLabel">ГРОМКОСТЬ</div>
+<div id="noiseBar"><div id="noiseFill"></div></div>
+<div id="errorBox"></div>
+
+<div id="overlay">
+  <h1>ТИШИНА</h1>
+  <p>Ты в тёмном лесу. Зомби слышат тебя.</p>
+  <p class="warn">СОБЛЮДАЙ ТИШИНУ!</p>
+  <p>Управление: стрелки / WASD</p>
+  <p>Фонарик светит — но батарея садится</p>
+  <button id="startBtn">НАЧАТЬ</button>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/phaser@3.70.0/dist/phaser.min.js"></script>
+<script>
+const errorBox = document.getElementById('errorBox');
+function showError(msg) {
+  errorBox.textContent = 'Ошибка: ' + msg;
+  errorBox.style.display = 'block';
+  setTimeout(() => { errorBox.style.display = 'none'; }, 8000);
+}
+window.addEventListener('error', e => {
+  showError(e.message);
+  console.error('JS Error:', e);
+});
+
+const levelEl = document.getElementById('level');
+const progressEl = document.getElementById('progress');
+const batteryEl = document.getElementById('battery');
+const noiseEl = document.getElementById('noise');
+const zcountEl = document.getElementById('zcount');
+const overlay = document.getElementById('overlay');
+const startBtn = document.getElementById('startBtn');
+const micStatus = document.getElementById('micStatus');
+const noiseFill = document.getElementById('noiseFill');
+const debugBtn = document.getElementById('debugBtn');
+const audioBtn = document.getElementById('audioBtn');
+
+// ---------- АУДИО ----------
+let audioCtx = null;
+let analyser = null;
+let micStream = null;
+let micActive = false;
+let dataArray = null;
+let minRMS = 0.008;
+let maxRMS = 0.12;
+let noiseLevel = 0;
+let threatLevel = 0;
+let soundEnabled = true;
+
+// Явная разблокировка AudioContext
+function unlockAudio() {
+  if (!audioCtx) {
+    audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+  }
+  if (audioCtx.state === 'suspended') {
+    audioCtx.resume().then(() => {
+      console.log('AudioContext resumed');
+    }).catch(e => {
+      console.error('AudioContext resume failed:', e);
+    });
+  }
+  console.log('AudioContext state:', audioCtx.state);
+}
+
+// Короткий тестовый звук — чтобы проверить, что аудио работает
+function testAudio() {
+  if (!audioCtx || audioCtx.state !== 'running') {
+    console.log('Audio not ready, state:', audioCtx ? audioCtx.state : 'null');
+    return;
+  }
+  const osc = audioCtx.createOscillator();
+  const gain = audioCtx.createGain();
+  osc.type = 'sine';
+  osc.frequency.value = 440;
+  gain.gain.setValueAtTime(0.1, audioCtx.currentTime);
+  gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + 0.2);
+  osc.connect(gain).connect(audioCtx.destination);
+  osc.start();
+  osc.stop(audioCtx.currentTime + 0.2);
+  console.log('Test sound played');
+}
+
+audioBtn.addEventListener('click', () => {
+  soundEnabled = !soundEnabled;
+  audioBtn.textContent = soundEnabled ? '🔊 Звук: вкл' : '🔇 Звук: выкл';
+});
+
+async function initMic() {
+  try {
+    unlockAudio();
+    micStream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    const source = audioCtx.createMediaStreamSource(micStream);
+    analyser = audioCtx.createAnalyser();
+    analyser.fftSize = 1024;
+    analyser.smoothingTimeConstant = 0.3;
+    source.connect(analyser);
+    dataArray = new Float32Array(analyser.fftSize);
+    micActive = true;
+    micStatus.textContent = '🎤 Микрофон вкл';
+    micStatus.className = 'on';
+    return true;
+  } catch (e) {
+    console.error('Микрофон недоступен:', e);
+    micStatus.textContent = '🎤 Нет доступа';
+    micStatus.className = 'off';
+    return false;
+  }
+}
+
+function getVolume() {
+  if (!analyser || !micActive) return 0;
+  analyser.getFloatTimeDomainData(dataArray);
+  let sum = 0;
+  for (let i = 0; i < dataArray.length; i++) sum += dataArray[i] * dataArray[i];
+  return Math.sqrt(sum / dataArray.length);
+}
+
+// ---------- ЗВУКИ ЗОМБИ ----------
+function playZombieGrowlQuiet() {
+  if (!soundEnabled || !audioCtx || audioCtx.state !== 'running') return;
+  const osc = audioCtx.createOscillator();
+  const gain = audioCtx.createGain();
+  const filter = audioCtx.createBiquadFilter();
+  osc.type = 'sawtooth';
+  osc.frequency.setValueAtTime(50 + Math.random() * 20, audioCtx.currentTime);
+  osc.frequency.exponentialRampToValueAtTime(25, audioCtx.currentTime + 0.8);
+  filter.type = 'lowpass';
+  filter.frequency.value = 150;
+  gain.gain.setValueAtTime(0.03, audioCtx.currentTime);
+  gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + 0.8);
+  osc.connect(filter).connect(gain).connect(audioCtx.destination);
+  osc.start();
+  osc.stop(audioCtx.currentTime + 0.8);
+}
+
+function playZombieGrowlLoud() {
+  if (!soundEnabled || !audioCtx || audioCtx.state !== 'running') return;
+  const osc = audioCtx.createOscillator();
+  const gain = audioCtx.createGain();
+  const filter = audioCtx.createBiquadFilter();
+  osc.type = 'sawtooth';
+  osc.frequency.setValueAtTime(80 + Math.random() * 40, audioCtx.currentTime);
+  osc.frequency.exponentialRampToValueAtTime(40, audioCtx.currentTime + 0.5);
+  filter.type = 'lowpass';
+  filter.frequency.value = 300;
+  gain.gain.setValueAtTime(0.12, audioCtx.currentTime);
+  gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + 0.5);
+  osc.connect(filter).connect(gain).connect(audioCtx.destination);
+  osc.start();
+  osc.stop(audioCtx.currentTime + 0.5);
+
+  const osc2 = audioCtx.createOscillator();
+  const gain2 = audioCtx.createGain();
+  osc2.type = 'square';
+  osc2.frequency.setValueAtTime(120 + Math.random() * 60, audioCtx.currentTime);
+  osc2.frequency.exponentialRampToValueAtTime(60, audioCtx.currentTime + 0.3);
+  gain2.gain.setValueAtTime(0.06, audioCtx.currentTime);
+  gain2.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + 0.3);
+  osc2.connect(gain2).connect(audioCtx.destination);
+  osc2.start();
+  osc2.stop(audioCtx.currentTime + 0.3);
+}
+
+function playDeathSound() {
+  if (!soundEnabled || !audioCtx || audioCtx.state !== 'running') return;
+  const osc = audioCtx.createOscillator();
+  const gain = audioCtx.createGain();
+  osc.type = 'sawtooth';
+  osc.frequency.setValueAtTime(200, audioCtx.currentTime);
+  osc.frequency.exponentialRampToValueAtTime(30, audioCtx.currentTime + 1.2);
+  gain.gain.setValueAtTime(0.2, audioCtx.currentTime);
+  gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + 1.2);
+  osc.connect(gain).connect(audioCtx.destination);
+  osc.start();
+  osc.stop(audioCtx.currentTime + 1.2);
+
+  const osc2 = audioCtx.createOscillator();
+  const gain2 = audioCtx.createGain();
+  const filter = audioCtx.createBiquadFilter();
+  osc2.type = 'square';
+  osc2.frequency.setValueAtTime(400, audioCtx.currentTime);
+  osc2.frequency.exponentialRampToValueAtTime(80, audioCtx.currentTime + 0.8);
+  filter.type = 'lowpass';
+  filter.frequency.value = 500;
+  gain2.gain.setValueAtTime(0.15, audioCtx.currentTime);
+  gain2.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + 0.8);
+  osc2.connect(filter).connect(gain2).connect(audioCtx.destination);
+  osc2.start();
+  osc2.stop(audioCtx.currentTime + 0.8);
+
+  const bufferSize = audioCtx.sampleRate * 0.5;
+  const buffer = audioCtx.createBuffer(1, bufferSize, audioCtx.sampleRate);
+  const data = buffer.getChannelData(0);
+  for (let i = 0; i < bufferSize; i++) data[i] = Math.random() * 2 - 1;
+  const noise = audioCtx.createBufferSource();
+  noise.buffer = buffer;
+  const noiseGain = audioCtx.createGain();
+  noiseGain.gain.setValueAtTime(0.1, audioCtx.currentTime);
+  noiseGain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + 0.5);
+  const noiseFilter = audioCtx.createBiquadFilter();
+  noiseFilter.type = 'lowpass';
+  noiseFilter.frequency.value = 800;
+  noise.connect(noiseFilter).connect(noiseGain).connect(audioCtx.destination);
+  noise.start();
+}
+
+// ---------- ДИНАМИЧНАЯ МУЗЫКА ----------
+let musicTimer = null;
+let musicStep = 0;
+let musicBass = null;
+let musicPad = null;
+let musicGain = null;
+
+const CHORDS = [
+  [55.00, 65.41, 82.41],
+  [43.65, 55.00, 65.41],
+  [65.41, 82.41, 98.00],
+  [49.00, 61.74, 73.42]
+];
+
+function startMusic() {
+  if (!audioCtx || audioCtx.state !== 'running' || musicTimer) return;
+  musicStep = 0;
+  threatLevel = 0;
+
+  musicGain = audioCtx.createGain();
+  musicGain.gain.value = 0.04;
+  musicGain.connect(audioCtx.destination);
+
+  musicBass = audioCtx.createOscillator();
+  musicBass.type = 'sawtooth';
+  musicBass.frequency.value = 55;
+  const bassFilter = audioCtx.createBiquadFilter();
+  bassFilter.type = 'lowpass';
+  bassFilter.frequency.value = 200;
+  const bassGain = audioCtx.createGain();
+  bassGain.gain.value = 0.5;
+  musicBass.connect(bassFilter).connect(bassGain).connect(musicGain);
+  musicBass.start();
+
+  musicPad = audioCtx.createOscillator();
+  musicPad.type = 'triangle';
+  musicPad.frequency.value = 110;
+  const padGain = audioCtx.createGain();
+  padGain.gain.value = 0.3;
+  musicPad.connect(padGain).connect(musicGain);
+  musicPad.start();
+
+  musicTimer = setInterval(() => {
+    if (!audioCtx || audioCtx.state !== 'running') return;
+    const step = musicStep % 8;
+    const chordIndex = Math.floor(musicStep / 4) % CHORDS.length;
+    const chord = CHORDS[chordIndex];
+
+    if (step === 0) musicBass.frequency.setValueAtTime(chord[0], audioCtx.currentTime);
+    if (step === 2) musicPad.frequency.setValueAtTime(chord[2] * 2, audioCtx.currentTime);
+
+    const intensity = 0.03 + threatLevel * 0.12;
+    musicGain.gain.setValueAtTime(intensity, audioCtx.currentTime);
+
+    if (threatLevel > 0.4) {
+      const kick = audioCtx.createOscillator();
+      const kickGain = audioCtx.createGain();
+      kick.type = 'sine';
+      kick.frequency.setValueAtTime(150, audioCtx.currentTime);
+      kick.frequency.exponentialRampToValueAtTime(40, audioCtx.currentTime + 0.1);
+      kickGain.gain.setValueAtTime(0.15 * threatLevel, audioCtx.currentTime);
+      kickGain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + 0.12);
+      kick.connect(kickGain).connect(musicGain);
+      kick.start();
+      kick.stop(audioCtx.currentTime + 0.12);
+    }
+
+    if (threatLevel > 0.7) {
+      const alarm = audioCtx.createOscillator();
+      const alarmGain = audioCtx.createGain();
+      alarm.type = 'square';
+      alarm.frequency.setValueAtTime(880, audioCtx.currentTime);
+      alarm.frequency.exponentialRampToValueAtTime(440, audioCtx.currentTime + 0.15);
+      alarmGain.gain.setValueAtTime(0.05 * threatLevel, audioCtx.currentTime);
+      alarmGain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + 0.15);
+      alarm.connect(alarmGain).connect(musicGain);
+      alarm.start();
+      alarm.stop(audioCtx.currentTime + 0.15);
+    }
+
+    musicStep++;
+  }, 500);
+}
+
+function stopMusic() {
+  if (musicTimer) { clearInterval(musicTimer); musicTimer = null; }
+  if (musicBass) { try { musicBass.stop(); } catch(e) {} musicBass = null; }
+  if (musicPad) { try { musicPad.stop(); } catch(e) {} musicPad = null; }
+  if (musicGain) { try { musicGain.disconnect(); } catch(e) {} musicGain = null; }
+}
+
+// ---------- СЦЕНА ----------
+class GameScene extends Phaser.Scene {
+  constructor() {
+    super('GameScene');
+  }
+
+  create() {
+    console.log('GameScene create()');
+
+    // ---------- ТЕКСТУРЫ ----------
+    let g = this.make.graphics({ x: 0, y: 0, add: false });
+
+    g.fillStyle(0x4fc3f7, 1); g.fillRect(5, 8, 6, 6);
+    g.fillStyle(0x69db7c, 1); g.fillRect(5, 3, 6, 5);
+    g.fillStyle(0x0a0a14, 1); g.fillRect(9, 5, 1, 1);
+    g.fillStyle(0x2979ff, 1); g.fillRect(5, 14, 2, 2); g.fillRect(9, 14, 2, 2);
+    g.generateTexture('player', 16, 16);
+    g.clear();
+
+    g.fillStyle(0x4a6a4a, 1); g.fillRect(5, 8, 6, 6);
+    g.fillStyle(0x5a8a5a, 1); g.fillRect(5, 3, 6, 5);
+    g.fillStyle(0xff0000, 1); g.fillRect(6, 5, 1, 1); g.fillRect(9, 5, 1, 1);
+    g.fillStyle(0x3a5a3a, 1); g.fillRect(5, 14, 2, 2); g.fillRect(9, 14, 2, 2);
+    g.generateTexture('zombie', 16, 16);
+    g.clear();
+
+    g.fillStyle(0x8b0000, 1); g.fillRect(5, 8, 6, 6);
+    g.fillStyle(0xff3333, 1); g.fillRect(5, 3, 6, 5);
+    g.fillStyle(0xffff00, 1); g.fillRect(6, 5, 1, 1); g.fillRect(9, 5, 1, 1);
+    g.fillStyle(0x660000, 1); g.fillRect(5, 14, 2, 2); g.fillRect(9, 14, 2, 2);
+    g.generateTexture('zombie_alert', 16, 16);
+    g.clear();
+
+    g.fillStyle(0x1a2a1a, 1); g.fillRect(0, 0, 16, 16);
+    g.fillStyle(0x2a3a2a, 1); g.fillRect(4, 4, 2, 2); g.fillRect(11, 9, 2, 2);
+    g.generateTexture('grass', 16, 16);
+    g.clear();
+
+    g.fillStyle(0x2a1a0a, 1); g.fillRect(0, 0, 16, 16);
+    g.fillStyle(0x3a2a1a, 1); g.fillRect(3, 5, 3, 3); g.fillRect(10, 11, 3, 3);
+    g.generateTexture('dirt', 16, 16);
+    g.clear();
+
+    g.fillStyle(0x2a2a2a, 1); g.fillRect(0, 0, 16, 16);
+    g.fillStyle(0x3a3a3a, 1); g.fillRect(2, 2, 4, 4); g.fillRect(9, 8, 4, 4);
+    g.generateTexture('stone', 16, 16);
+    g.clear();
+
+    g.fillStyle(0x1a2a2a, 1); g.fillRect(0, 0, 16, 16);
+    g.fillStyle(0x2a4a4a, 1); g.fillRect(2, 6, 4, 2); g.fillRect(8, 2, 4, 2); g.fillRect(10, 10, 3, 2);
+    g.fillStyle(0x0a1a1a, 1); g.fillRect(5, 11, 2, 2);
+    g.generateTexture('swamp', 16, 16);
+    g.clear();
+
+    g.fillStyle(0x0a1a0a, 1); g.fillCircle(8, 8, 7);
+    g.fillStyle(0x1a2a1a, 1); g.fillCircle(6, 6, 4);
+    g.fillStyle(0x1a0a00, 1); g.fillRect(7, 12, 2, 4);
+    g.generateTexture('tree', 16, 20);
+    g.clear();
+
+    g.fillStyle(0x69db7c, 1); g.fillRect(2, 4, 12, 8);
+    g.fillStyle(0xffffff, 1); g.fillRect(6, 6, 4, 4);
+    g.fillStyle(0x0a0a14, 1); g.fillRect(8, 7, 2, 2);
+    g.generateTexture('battery', 16, 16);
+    g.clear();
+
+    g.fillStyle(0x4fc3f7, 1); g.fillRect(0, 0, 32, 48);
+    g.fillStyle(0xffffff, 1); g.fillRect(4, 4, 24, 8);
+    g.generateTexture('exit', 32, 48);
+    g.clear();
+
+    g.destroy();
+
+    // ---------- МИР ----------
+    this.worldW = 2000;
+    this.worldH = 600;
+
+    this.tiles = [];
+    this.swampTiles = [];
+    for (let y = 0; y < this.worldH / 16; y++) {
+      for (let x = 0; x < this.worldW / 16; x++) {
+        const r = Math.random();
+        let type = 'grass';
+        if (r < 0.12) type = 'dirt';
+        else if (r < 0.2) type = 'stone';
+        else if (r < 0.28) type = 'swamp';
+        const tile = this.add.image(x * 16 + 8, y * 16 + 8, type);
+        tile.setDepth(0);
+        this.tiles.push(tile);
+        if (type === 'swamp') {
+          this.swampTiles.push({ x: x * 16 + 8, y: y * 16 + 8 });
+        }
+      }
+    }
+
+    this.trees = [];
+    for (let i = 0; i < 80; i++) {
+      const tx = 100 + Math.random() * (this.worldW - 200);
+      const ty = 30 + Math.random() * (this.worldH - 60);
+      const tree = this.add.image(tx, ty, 'tree');
+      tree.setDepth(1);
+      this.trees.push(tree);
+    }
+
+    this.player = this.physics.add.sprite(60, this.worldH / 2, 'player');
+    this.player.setDepth(10);
+    this.player.body.setSize(10, 12);
+    this.player.body.setOffset(3, 2);
+
+    this.cameras.main.setBounds(0, 0, this.worldW, this.worldH);
+    this.cameras.main.startFollow(this.player, true, 0.1, 0.1);
+    this.cameras.main.setBackgroundColor('#0a0a14');
+
+    this.zombies = [];
+    this.spawnZombies(15);
+
+    this.batteries = [];
+    for (let i = 0; i < 6; i++) {
+      const bx = 200 + Math.random() * (this.worldW - 300);
+      const by = 30 + Math.random() * (this.worldH - 60);
+      const b = this.physics.add.sprite(bx, by, 'battery');
+      b.setDepth(5);
+      b.collected = false;
+      b.bob = Math.random() * Math.PI * 2;
+      this.batteries.push(b);
+    }
+
+    this.exit = this.physics.add.sprite(this.worldW - 60, this.worldH / 2, 'exit');
+    this.exit.setDepth(2);
+
+    this.particles = [];
+
+    this.overlayGraphics = this.add.graphics();
+    this.overlayGraphics.setScrollFactor(0);
+    this.overlayGraphics.setDepth(100);
+
+    this.cursors = this.input.keyboard.createCursorKeys();
+    this.wasd = this.input.keyboard.addKeys('W,S,A,D');
+
+    this.level = 1;
+    this.battery = 100;
+    this.inSwamp = false;
+
+    levelEl.textContent = this.level;
+    progressEl.textContent = '0%';
+    batteryEl.textContent = '100%';
+    noiseEl.textContent = '0';
+    zcountEl.textContent = this.zombies.length;
+
+    console.log('GameScene create() done');
+  }
+
+  spawnZombies(count) {
+    for (let i = 0; i < count; i++) {
+      const zx = 300 + Math.random() * (this.worldW - 400);
+      const zy = 30 + Math.random() * (this.worldH - 60);
+      const z = this.physics.add.sprite(zx, zy, 'zombie');
+      z.setDepth(9);
+      z.body.setSize(10, 12);
+      z.body.setOffset(3, 2);
+      z.state = 'idle';
+      z.alertTimer = 0;
+      z.speed = 0.6 + Math.random() * 0.4;
+      z.bob = Math.random() * Math.PI * 2;
+      z.growlTimer = Math.random() * 300;
+      this.zombies.push(z);
+    }
+    zcountEl.textContent = this.zombies.length;
+  }
+
+  drawDarkness(radius) {
+    const g = this.overlayGraphics;
+    g.clear();
+
+    const W = 640;
+    const H = 400;
+
+    const cam = this.cameras.main;
+    const playerScreenX = this.player.x - cam.scrollX;
+    const playerScreenY = this.player.y - cam.scrollY;
+
+    const left = playerScreenX - radius;
+    const right = playerScreenX + radius;
+    const top = playerScreenY - radius;
+    const bottom = playerScreenY + radius;
+
+    g.fillStyle(0x000000, 0.98);
+
+    g.fillRect(0, 0, W, Math.max(0, top));
+    g.fillRect(0, Math.max(0, bottom), W, Math.max(0, H - bottom));
+    g.fillRect(0, Math.max(0, top), Math.max(0, left), Math.max(0, bottom - top));
+    g.fillRect(Math.max(0, right), Math.max(0, top), Math.max(0, W - right), Math.max(0, bottom - top));
+  }
+
+  update(time, delta) {
+    try {
+      const dt = delta / 16.67;
+
+      const vol = getVolume();
+      const normalized = Math.max(0, Math.min(1, (vol - minRMS) / (maxRMS - minRMS)));
+      noiseLevel = normalized;
+      noiseEl.textContent = Math.round(normalized * 100);
+      noiseFill.style.width = (normalized * 100) + '%';
+
+      this.inSwamp = false;
+      for (const s of this.swampTiles) {
+        if (Math.hypot(this.player.x - s.x, this.player.y - s.y) < 10) {
+          this.inSwamp = true;
+          break;
+        }
+      }
+
+      let speed = 1.2 * (1 + noiseLevel * 0.4);
+      if (this.inSwamp) speed *= 0.5;
+
+      let vx = 0, vy = 0;
+      if (this.cursors.left.isDown || this.wasd.A.isDown) vx = -1;
+      if (this.cursors.right.isDown || this.wasd.D.isDown) vx = 1;
+      if (this.cursors.up.isDown || this.wasd.W.isDown) vy = -1;
+      if (this.cursors.down.isDown || this.wasd.S.isDown) vy = 1;
+
+      const len = Math.hypot(vx, vy);
+      if (len > 0) {
+        vx /= len;
+        vy /= len;
+        this.player.x += vx * speed * dt * 1.5;
+        this.player.y += vy * speed * dt * 1.5;
+      }
+
+      const progress = Math.min(100, Math.floor(this.player.x / this.worldW * 100));
+      progressEl.textContent = progress + '%';
+
+      this.battery = Math.max(0, this.battery - 0.015 * dt);
+      if (this.inSwamp) {
+        this.battery = Math.max(0, this.battery - 0.05 * dt);
+      }
+      batteryEl.textContent = Math.round(this.battery) + '%';
+
+      const radius = 35 + (this.battery / 100) * 65;
+      this.drawDarkness(radius);
+
+      let nearbyZombies = 0;
+      for (const z of this.zombies) {
+        if (Math.hypot(z.x - this.player.x, z.y - this.player.y) < 250) {
+          nearbyZombies++;
+        }
+      }
+      const zombieFactor = Math.min(1, nearbyZombies / 5);
+      const noiseFactor = noiseLevel;
+      const targetThreat = Math.max(zombieFactor * 0.7, noiseFactor * 0.8);
+      threatLevel += (targetThreat - threatLevel) * 0.05;
+
+      for (const z of this.zombies) {
+        const dist = Math.hypot(z.x - this.player.x, z.y - this.player.y);
+
+        z.growlTimer -= dt;
+        if (z.growlTimer <= 0 && dist < 300) {
+          z.growlTimer = 200 + Math.random() * 300;
+          if (Math.random() < 0.3) {
+            if (z.state === 'alert') playZombieGrowlLoud();
+            else playZombieGrowlQuiet();
+          }
+        }
+
+        if (noiseLevel > 0.3 && dist < 200) {
+          z.state = 'alert';
+          z.alertTimer = 300;
+          z.setTexture('zombie_alert');
+        }
+
+        if (z.state === 'alert') {
+          z.alertTimer -= dt;
+          const angle = Math.atan2(this.player.y - z.y, this.player.x - z.x);
+          z.x += Math.cos(angle) * z.speed * dt;
+          z.y += Math.sin(angle) * z.speed * dt;
+          if (z.alertTimer <= 0 && noiseLevel < 0.2) {
+            z.state = 'idle';
+            z.setTexture('zombie');
+          }
+        } else {
+          z.bob += 0.02 * dt;
+          z.x += Math.cos(z.bob) * 0.2 * dt;
+          z.y += Math.sin(z.bob * 1.3) * 0.2 * dt;
+        }
+
+        if (dist < 14) {
+          this.die();
+          return;
+        }
+      }
+
+      for (const b of this.batteries) {
+        if (b.collected) continue;
+        b.bob += 0.05 * dt;
+        if (Math.hypot(b.x - this.player.x, b.y - this.player.y) < 16) {
+          b.collected = true;
+          b.destroy();
+          this.battery = Math.min(100, this.battery + 30);
+          batteryEl.textContent = Math.round(this.battery) + '%';
+          this.spawnParticles(b.x, b.y, 0x69db7c, 8);
+        }
+      }
+
+      if (Math.hypot(this.player.x - this.exit.x, this.player.y - this.exit.y) < 40) {
+        this.level++;
+        levelEl.textContent = this.level;
+        this.player.x = 60;
+        this.player.y = this.worldH / 2;
+        this.battery = Math.min(100, this.battery + 20);
+        batteryEl.textContent = Math.round(this.battery) + '%';
+        this.spawnParticles(this.player.x, this.player.y, 0x69db7c, 20);
+
+        for (const z of this.zombies) {
+          z.x = 300 + Math.random() * (this.worldW - 400);
+          z.y = 30 + Math.random() * (this.worldH - 60);
+          z.state = 'idle';
+          z.setTexture('zombie');
+        }
+
+        const targetZombies = Math.min(50, 15 + (this.level - 1) * 5);
+        const addCount = targetZombies - this.zombies.length;
+        if (addCount > 0) {
+          this.spawnZombies(addCount);
+        }
+
+        const batteryCount = Math.max(2, 6 - (this.level - 1));
+        for (const b of this.batteries) {
+          if (b.collected) {
+            b.collected = false;
+            b.setVisible(true);
+            b.enableBody(true, 200 + Math.random() * (this.worldW - 300), 30 + Math.random() * (this.worldH - 60), true, true);
+          }
+        }
+        for (let i = this.batteries.length - 1; i >= batteryCount; i--) {
+          this.batteries[i].destroy();
+          this.batteries.splice(i, 1);
+        }
+      }
+
+      for (let i = this.particles.length - 1; i >= 0; i--) {
+        const p = this.particles[i];
+        p.x += p.vx * dt;
+        p.y += p.vy * dt;
+        p.life -= 0.03 * dt;
+        if (p.life <= 0) {
+          p.destroy();
+          this.particles.splice(i, 1);
+        }
+      }
+
+    } catch (e) {
+      showError(e.message);
+      console.error('Update error:', e);
+    }
+  }
+
+  spawnParticles(x, y, color, count) {
+    for (let i = 0; i < count; i++) {
+      const a = Math.random() * Math.PI * 2;
+      const sp = Math.random() * 2 + 0.5;
+      const g = this.add.graphics();
+      g.fillStyle(color, 1);
+      g.fillRect(0, 0, 2, 2);
+      g.x = x;
+      g.y = y;
+      g.setDepth(20);
+      this.particles.push({
+        g, x, y,
+        vx: Math.cos(a) * sp,
+        vy: Math.sin(a) * sp,
+        life: 1,
+        destroy: () => g.destroy()
+      });
+    }
+  }
+
+  die() {
+    this.scene.pause();
+    playDeathSound();
+    this.spawnParticles(this.player.x, this.player.y, 0xff6b6b, 30);
+    setTimeout(() => {
+      showOverlay('ТЫ ПОГИБ', 'ЗОМБИ СХВАТИЛ ТЕБЯ!', 'ЗАНОВО');
+    }, 600);
+  }
+}
+
+// ---------- ЗАПУСК ----------
+let game = null;
+
+function startGame() {
+  if (game) {
+    game.destroy(true);
+    game = null;
+  }
+
+  const config = {
+    type: Phaser.AUTO,
+    width: 640,
+    height: 400,
+    parent: 'game-container',
+    backgroundColor: '#0a0a14',
+    pixelArt: true,
+    scale: {
+      mode: Phaser.Scale.FIT,
+      autoCenter: Phaser.Scale.CENTER_BOTH
+    },
+    physics: {
+      default: 'arcade',
+      arcade: {
+        gravity: { y: 0 },
+        debug: false
+      }
+    },
+    scene: [GameScene]
+  };
+
+  game = new Phaser.Game(config);
+}
+
+function showOverlay(title, subtitle, btnText) {
+  overlay.querySelector('h1').textContent = title;
+  const ps = overlay.querySelectorAll('p');
+  ps[0].textContent = subtitle;
+  ps[1].textContent = '';
+  ps[2].textContent = '';
+  ps[3].textContent = '';
+  startBtn.textContent = btnText;
+  overlay.classList.remove('hidden');
+}
+
+startBtn.addEventListener('click', async () => {
+  unlockAudio();
+  testAudio();
+
+  if (!micActive) {
+    const ok = await initMic();
+    if (!ok) {
+      alert('Нужен доступ к микрофону. Разреши его в браузере.');
+      return;
+    }
+  }
+  overlay.classList.add('hidden');
+  startMusic();
+  startGame();
+});
+</script>
+</body>
+</html>
